@@ -257,6 +257,12 @@ fn add_key_origins(
     keychain: KeychainKind,
     index: u32,
 ) -> Result<(), Error> {
+    // A finalized input needs no keys, and a `pof` signature would publish them.
+    let psbt_input = &psbt.inputs[input];
+    if psbt_input.final_script_sig.is_some() || psbt_input.final_script_witness.is_some() {
+        return Ok(());
+    }
+
     let descriptor = wallet
         .public_descriptor(keychain)
         .at_derivation_index(index)

@@ -537,3 +537,29 @@ fn sign_message_psbt_refuses_disguised_proof_input() {
         Err(Error::UtxoNotInWallet(outpoint)) if outpoint == fake
     ));
 }
+
+#[test]
+fn finalized_proof_does_not_leak_key_origins() {
+    let descriptor = format!("wpkh({TPRV_A}/0/*)");
+    let (mut wallet, _) = get_funded_wallet_single(&descriptor);
+    let keys = keys(&wallet, &descriptor);
+    let address = wallet.reveal_next_address(KeychainKind::External).address;
+    let format = SignatureFormat::ProofOfFunds {
+        utxos: wallet.list_unspent().map(|utxo| utxo.outpoint).collect(),
+        locks: LockParams::default(),
+    };
+    let MessageProof::Psbt(mut psbt) = wallet
+        .sign_message(&address, MESSAGE, format.clone(), &KeyMap::new())
+        .unwrap()
+    else {
+        panic!("nothing signed, nothing to finalize");
+    };
+    psbt.sign(&KeyMapWrapper::from(keys.clone()), wallet.secp_ctx())
+        .unwrap();
+    assert!(wallet.try_finalize_psbt(&mut psbt).unwrap().is_finalized());
+    let expected = encode_signature(&psbt, &format, wallet.network()).unwrap();
+
+    // Passing a finalized PSBT through the wallet must not add anything to it.
+    let signed = wallet.sign_message_psbt(psbt, &format, &keys).unwrap();
+    assert_eq!(signature(signed), expected);
+}
