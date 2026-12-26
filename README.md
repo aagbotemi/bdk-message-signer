@@ -40,17 +40,17 @@ Every signature is checked with bip322 before it is returned. An invalid one is 
 
 ### Hardware signers and multisig
 
-When the PSBT cannot be finalized, `sign_message` returns it. Pass `&[]` as `signers` to get it unsigned. It carries the BIP-322 message field, so hardware signers can show it as a message.
+When the PSBT cannot be finalized, `sign_message` returns it. Pass an empty `KeyMap` to get it unsigned. It carries the BIP-322 message field, so hardware signers can show it as a message.
 
 A cosigner's wallet signs it with `sign_message_psbt`. That refuses any PSBT that is not a BIP-322 signing request for one of its addresses, so it cannot be tricked into signing a transaction. Show the user the request first:
 
 ```rust,ignore
 let request = bdk_message_signer::detect_bip322_psbt(&psbt).ok_or("not BIP-322")?;
 // Show request.message and the address of request.message_challenge, then:
-let signed = cosigner.sign_message_psbt(psbt, format, keys)?;
+let signed = cosigner.sign_message_psbt(psbt, &format, &keys)?;
 ```
 
-If the PSBT was finalized elsewhere, `encode_signature(&psbt, &format)` encodes it.
+If the PSBT was finalized elsewhere, `encode_signature(&psbt, &format, network)` encodes it.
 
 ### Verifying
 
@@ -71,6 +71,7 @@ An unprefixed signature is read as legacy for a P2PKH address and as simple othe
 | `proof_of_funds` | Proving control of wallet UTXOs |
 | `multisig` | A 2-of-2 where each cosigner signs with its own wallet |
 | `external_signer` | A watch-only wallet with a hardware or other external signer |
+| `hardware_wallet` | Signing with a Ledger through bhwi |
 
 Run one with `cargo run --example sign_and_verify`.
 

@@ -1,8 +1,8 @@
-//! Signs a BIP-322 message with a hardware wallet, through bhwi.
+//! Signs a BIP-322 message with a Ledger, through bhwi.
 //!
-//! The wallet is watch-only and the private key never leaves the device.
-//! Supports the devices below, set to testnet. Tested with their emulators.
-//! Other devices do not sign BIP-322 PSBTs yet.
+//! The wallet is watch-only and the private key never leaves the device. Needs
+//! the Bitcoin Testnet app, version 2.6.0 or newer, open on the device. Tested
+//! with Ledger's emulator. It does not sign requests with timelocks.
 
 use bdk_message_signer::{MessageProof, MessageSigner, SignatureFormat, verify_message};
 use bdk_wallet::{
