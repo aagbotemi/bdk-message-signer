@@ -76,7 +76,7 @@ Run one with `cargo run --example sign_and_verify`.
 
 ## Minimum Supported Rust Version (MSRV)
 
-Rust 1.85.0 or newer.
+Rust 1.89.0 or newer.
 
 ## License
 

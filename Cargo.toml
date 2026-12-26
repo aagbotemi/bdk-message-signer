@@ -8,7 +8,7 @@ description = "BIP-322 Generic Signed Message Format implementation for BDK"
 keywords = ["bitcoin", "wallet", "bip322", "signing", "message"]
 license = "MIT OR Apache-2.0"
 edition = "2024"
-rust-version = "1.85.0"
+rust-version = "1.89.0"
 readme = "README.md"
 
 [dependencies]
