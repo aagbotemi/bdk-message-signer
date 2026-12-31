@@ -1,15 +1,17 @@
 //! BIP-322 message signing for [`bdk_wallet`], built on the [`bip322`] crate.
 //!
 //! [`MessageSigner::sign_message`] builds the BIP-322 PSBT with
-//! [`bip322::create_bip322_psbt`], signs it with the keys you pass,
+//! [`bip322::create_bip322_psbt_with_options`], signs it with the keys you pass,
 //! finalizes it with the wallet, and encodes the result.
 //!
-//! Verification needs no wallet: use [`verify_message`], or the typed
-//! [`verify_simple`], [`verify_full`], [`verify_pof`] and [`verify_legacy`].
+//! Verification needs no wallet: use [`verify_message`], or [`verify_simple`],
+//! [`verify_full`], [`verify_pof`] and [`verify_legacy`] for a single format.
+//! [`verify_funds`] also checks a proof of funds against the chain.
 //!
 //! [`finalize_bip322_psbt`] is bip322's own finalizer. It handles the standard
-//! script types and returns a `ful` or `pof` signature. For other descriptors,
-//! or for `smp`, finalize with [`MessageSigner::sign_message_psbt`] instead.
+//! script types and returns a full or proof of funds [`Proof`]. For other
+//! descriptors, or for the simple format, finalize with
+//! [`MessageSigner::sign_message_psbt`] instead.
 //!
 //! The rest of [`bip322`] is re-exported as a module.
 
@@ -57,12 +59,11 @@ pub enum MessageProof {
     /// if bip322 cannot fully check the script, for example with timelocks or a Taproot `multi_a`.
     Signature(String),
 
-    /// The PSBT could not be finalized: it needs more signatures, no keys were
-    /// given, or the script needs a timelock that `format` does not set.
+    /// The PSBT could not be finalized: it needs more signatures, or no keys were given.
     ///
-    /// If it needs more signatures, pass it to the other signers, for example
-    /// with [`MessageSigner::sign_message_psbt`]. If it needs a timelock, sign
-    /// again with [`SignatureFormat::Full`] and the [`LockParams`] the script needs.
+    /// Pass it to the other signers, for example with
+    /// [`MessageSigner::sign_message_psbt`]. If the script has a timelocked path,
+    /// it may instead need [`SignatureFormat::Full`] with those [`LockParams`].
     Psbt(Psbt),
 }
 
@@ -74,6 +75,9 @@ pub trait MessageSigner {
     /// change UTXO, include the change descriptor's keys. Pass an empty `keys`
     /// to get the unsigned PSBT, for example for a hardware signer. Returns
     /// [`MessageProof::Psbt`] if the PSBT could not be finalized.
+    ///
+    /// Returns [`Error::TimelockNeeded`] if the address always needs a timelock
+    /// that `format` does not set.
     fn sign_message(
         &self,
         address: &Address,
@@ -98,6 +102,9 @@ pub trait MessageSigner {
     ///
     /// The wallet must know the address. If it is past the lookahead, reveal up
     /// to it first, or this returns [`Error::AddressNotInWallet`].
+    ///
+    /// Returns [`Error::TimelockNeeded`] if the address always needs a timelock
+    /// that `format` does not set.
     fn sign_message_psbt(
         &self,
         psbt: Psbt,

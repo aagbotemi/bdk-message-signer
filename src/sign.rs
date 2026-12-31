@@ -8,10 +8,12 @@ use bdk_wallet::{
         absolute::LockTime,
         consensus,
         psbt::{PsbtSighashType, SigningKeys},
+        relative,
     },
     keys::KeyMap,
     miniscript::{
         descriptor::{DescriptorType, KeyMapWrapper},
+        policy::Liftable,
         psbt::PsbtExt,
     },
 };
@@ -69,6 +71,8 @@ impl MessageSigner for Wallet {
         let (keychain, index) = self
             .derivation_of_spk(challenge)
             .ok_or(Error::AddressNotInWallet)?;
+
+        check_timelocks(self, &psbt, keychain, index)?;
 
         // The proof inputs are the claim being signed.
         let proofs = (1..psbt.inputs.len())
@@ -343,4 +347,48 @@ fn check_request(psbt: &Psbt, format: &SignatureFormat) -> Result<(ScriptBuf, St
         return Err(Error::DuplicateProofInput(*outpoint));
     }
     Ok((challenge, message))
+}
+
+/// Checks that `psbt` sets the timelocks that the wallet address at `keychain`
+/// and `index` always needs.
+///
+/// A script that can also be satisfied without a timelock passes, because the
+/// PSBT may only be waiting for other signers.
+///
+/// # Errors
+///
+/// [`Error::TimelockNeeded`] if no set of signatures is enough.
+fn check_timelocks(
+    wallet: &Wallet,
+    psbt: &Psbt,
+    keychain: KeychainKind,
+    index: u32,
+) -> Result<(), Error> {
+    let descriptor = wallet
+        .public_descriptor(keychain)
+        .at_derivation_index(index)
+        .expect("wallet descriptors have no hardened wildcard");
+    let Ok(policy) = descriptor.lift() else {
+        return Ok(());
+    };
+
+    let to_sign = &psbt.unsigned_tx;
+    let age = to_sign.input[0].sequence.to_relative_lock_time();
+    let satisfiable = policy
+        .clone()
+        .at_lock_time(to_sign.lock_time)
+        .at_age(age.unwrap_or(relative::LockTime::ZERO))
+        .minimum_n_keys()
+        .is_some();
+    if satisfiable {
+        return Ok(());
+    }
+
+    // With several timelocked paths, this may ask for more than one of them needs.
+    let lock_time = policy.absolute_timelocks().pop().unwrap_or_default();
+    let sequence = policy.relative_timelocks().pop().unwrap_or_default();
+    Err(Error::TimelockNeeded(LockParams {
+        lock_time: LockTime::from_consensus(lock_time),
+        sequence: Sequence::from_consensus(sequence),
+    }))
 }

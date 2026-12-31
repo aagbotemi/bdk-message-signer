@@ -564,3 +564,25 @@ fn finalized_proof_does_not_leak_key_origins() {
     let signed = wallet.sign_message_psbt(psbt, &format, &keys).unwrap();
     assert_eq!(signature(signed), expected);
 }
+
+#[test]
+fn missing_timelock_is_reported() {
+    let (wallet, address, keys) = wallet(get_test_single_sig_csv());
+    let Err(Error::TimelockNeeded(locks)) =
+        wallet.sign_message(&address, MESSAGE, SignatureFormat::Simple, &keys)
+    else {
+        panic!("the script needs older(6)");
+    };
+    assert_eq!(locks.sequence, Sequence(6));
+
+    // The reported timelocks are the ones to sign with.
+    let signed = wallet.sign_message(&address, MESSAGE, SignatureFormat::Full(locks), &keys);
+    assert!(matches!(signed, Ok(MessageProof::Signature(_))));
+}
+
+#[test]
+fn optional_timelock_is_not_an_error() {
+    let (wallet, address, _) = wallet(get_test_a_or_b_plus_csv());
+    let signed = wallet.sign_message(&address, MESSAGE, SignatureFormat::Simple, &KeyMap::new());
+    assert!(matches!(signed, Ok(MessageProof::Psbt(_))));
+}

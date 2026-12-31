@@ -2,6 +2,7 @@ use bdk_wallet::{
     bitcoin::{OutPoint, psbt::SigningErrors},
     miniscript::{self, psbt::UtxoUpdateError},
 };
+use bip322::LockParams;
 use core::fmt;
 
 /// Errors from [`MessageSigner`](crate::MessageSigner) and [`encode_signature`](crate::encode_signature).
@@ -48,6 +49,9 @@ pub enum Error {
     Inconclusive,
     /// A claimed UTXO is spent, missing, or differs from the output on chain.
     UtxoNotOnChain(OutPoint),
+    /// The address always needs a timelock that is not set. Sign with these
+    /// timelocks, or later ones, in the full format.
+    TimelockNeeded(LockParams),
 }
 
 impl fmt::Display for Error {
@@ -96,6 +100,11 @@ impl fmt::Display for Error {
             Self::UtxoNotOnChain(outpoint) => {
                 write!(f, "{outpoint} is spent, missing or different on chain")
             }
+            Self::TimelockNeeded(locks) => write!(
+                f,
+                "address needs a timelock: lock_time {}, sequence {}",
+                locks.lock_time, locks.sequence
+            ),
         }
     }
 }
