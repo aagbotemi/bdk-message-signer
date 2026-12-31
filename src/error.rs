@@ -44,6 +44,10 @@ pub enum Error {
     UpdatePsbt(UtxoUpdateError),
     /// Keys were given, but none of them added a signature.
     NoSignatureAdded,
+    /// bip322 could not fully check the signature, so it proves nothing.
+    Inconclusive,
+    /// A claimed UTXO is spent, missing, or differs from the output on chain.
+    UtxoNotOnChain(OutPoint),
 }
 
 impl fmt::Display for Error {
@@ -88,6 +92,10 @@ impl fmt::Display for Error {
             }
             Self::UpdatePsbt(error) => write!(f, "PSBT update: {error}"),
             Self::NoSignatureAdded => write!(f, "none of the keys added a signature"),
+            Self::Inconclusive => write!(f, "signature could not be fully checked"),
+            Self::UtxoNotOnChain(outpoint) => {
+                write!(f, "{outpoint} is spent, missing or different on chain")
+            }
         }
     }
 }

@@ -1,5 +1,5 @@
 use bdk_message_signer::{
-    LockParams, MessageProof, MessageSigner, SignatureFormat, verify_message,
+    LockParams, MessageProof, MessageSigner, SignatureFormat, verify_funds, verify_message,
 };
 use bdk_wallet::{
     KeychainKind,
@@ -34,12 +34,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     println!("Proof: {proof}");
 
-    // This check is offline. It proves the signer can spend the listed
-    // outputs. The verifier must still check on chain that they exist, are
-    // unspent and hold the claimed amounts.
+    // Offline, this proves only that the signer can spend the listed outputs.
     let verification = verify_message(&address, MESSAGE, &proof);
     println!("Valid: {}", verification.is_valid());
     assert!(verification.is_valid());
+
+    // The verifier looks each UTXO up on chain, because a proof can claim ones
+    // that are spent or do not exist. Here the wallet stands in for a node.
+    let proven = verify_funds(&address, MESSAGE, &proof, |outpoint| {
+        wallet.get_utxo(outpoint).map(|utxo| utxo.txout)
+    })?;
+    println!("Proven: {proven}");
+    assert_eq!(proven, amount);
 
     Ok(())
 }

@@ -1,11 +1,11 @@
 use bdk_message_signer::{
     Error, MessageSigner, SignatureFormat,
     bip322::{self, LockParams},
-    verify_message,
+    verify_funds, verify_message,
 };
 use bdk_wallet::{
     KeychainKind,
-    bitcoin::{Address, OutPoint, PrivateKey, hashes::Hash},
+    bitcoin::{Address, Amount, OutPoint, PrivateKey, hashes::Hash},
     test_utils::*,
 };
 use bip322::verify_detailed;
@@ -146,4 +146,35 @@ fn claimed_utxos_lists_the_proof_inputs() {
         let report = verify_detailed(&address, "another message", &signature);
         assert!(report.is_invalid() && report.claimed_utxos.is_empty());
     }
+}
+
+#[test]
+fn verify_funds_checks_the_chain() {
+    let (mut wallet, _) = get_funded_wallet_single(get_test_wpkh());
+    receive_output_in_latest_block(&mut wallet, Amount::from_sat(10_000));
+    let address = wallet.reveal_next_address(KeychainKind::External).address;
+    let keys = keys(&wallet, get_test_wpkh());
+    let utxos: Vec<_> = wallet.list_unspent().map(|utxo| utxo.outpoint).collect();
+    let format = SignatureFormat::ProofOfFunds {
+        utxos: utxos.clone(),
+        locks: LockParams::default(),
+    };
+    let signed = wallet.sign_message(&address, MESSAGE, format, &keys);
+    let proof = signature(signed.unwrap());
+    // Stands in for a node: it knows only what is unspent.
+    let on_chain = |outpoint| wallet.get_utxo(outpoint).map(|utxo| utxo.txout);
+
+    let total = verify_funds(&address, MESSAGE, &proof, on_chain).unwrap();
+    assert_eq!(total, wallet.balance().total());
+
+    // One of the UTXOs is spent.
+    let spent = utxos[1];
+    let result = verify_funds(&address, MESSAGE, &proof, |outpoint| {
+        on_chain(outpoint).filter(|_| outpoint != spent)
+    });
+    assert!(matches!(result, Err(Error::UtxoNotOnChain(outpoint)) if outpoint == spent));
+
+    // An invalid proof never reaches the chain.
+    let result = verify_funds(&address, "another message", &proof, |_| unreachable!());
+    assert!(matches!(result, Err(Error::InvalidSignature(_))));
 }
