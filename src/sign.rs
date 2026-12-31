@@ -1,11 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use bdk_wallet::{
     KeychainKind, LocalOutput, Wallet,
     bitcoin::{
         Address, EcdsaSighashType, Network, OutPoint, Psbt, ScriptBuf, Sequence, TapSighashType,
-        TxOut,
         absolute::LockTime,
         consensus,
         psbt::{PsbtSighashType, SigningKeys},
@@ -18,6 +17,7 @@ use bdk_wallet::{
 };
 use bip322::{
     FULL_SIGNATURE_PREFIX, LockParams, POF_SIGNATURE_PREFIX, ProofInput, SIMPLE_SIGNATURE_PREFIX,
+    SignOptions,
 };
 
 use crate::{Error, MessageProof, MessageSigner, SignatureFormat, check_signature};
@@ -49,7 +49,11 @@ impl MessageSigner for Wallet {
             .map(|outpoint| proof_input(self, *outpoint))
             .collect::<Result<Vec<_>, _>>()?;
         let script = witness_or_redeem_script(self, keychain, index)?;
-        let psbt = bip322::create_bip322_psbt(address, message, script.as_ref(), &inputs, locks)?;
+        let options = SignOptions {
+            locks,
+            witness_script: script.as_ref(),
+        };
+        let psbt = bip322::create_bip322_psbt_with_options(address, message, &inputs, options)?;
 
         self.sign_message_psbt(psbt, &format, keys)
     }
@@ -162,42 +166,6 @@ pub fn encode_signature(
     check_signature(&address, &message, &signature)?;
 
     Ok(signature)
-}
-
-/// Returns the UTXOs that a `pof` signature claims, or `None` if it cannot be read.
-///
-/// This does not verify anything. Check the signature with [`verify_message`](crate::verify_message) first,
-/// then confirm on chain that each UTXO is unspent and matches its output.
-pub fn claimed_utxos(signature: &str) -> Option<Vec<(OutPoint, TxOut)>> {
-    let payload = signature.strip_prefix(POF_SIGNATURE_PREFIX)?;
-    let psbt = Psbt::deserialize(&STANDARD.decode(payload).ok()?).ok()?;
-
-    // Inputs that spend the same transaction may share one copy of it.
-    let previous_txs: HashMap<_, _> = psbt
-        .inputs
-        .iter()
-        .filter_map(|input| input.non_witness_utxo.as_ref())
-        .map(|tx| (tx.compute_txid(), tx))
-        .collect();
-
-    // Input 0 is the message challenge, not a UTXO.
-    psbt.unsigned_tx
-        .input
-        .iter()
-        .zip(&psbt.inputs)
-        .skip(1)
-        .map(|(txin, input)| {
-            let outpoint = txin.previous_output;
-            let txout = match &input.witness_utxo {
-                Some(txout) => txout,
-                None => previous_txs
-                    .get(&outpoint.txid)?
-                    .output
-                    .get(outpoint.vout as usize)?,
-            };
-            Some((outpoint, txout.clone()))
-        })
-        .collect()
 }
 
 /// Checks that proof input `index` spends a wallet UTXO and that the
@@ -324,7 +292,7 @@ fn proof_input(wallet: &Wallet, outpoint: OutPoint) -> Result<ProofInput, Error>
 /// Returns the challenge script and the message.
 fn check_request(psbt: &Psbt, format: &SignatureFormat) -> Result<(ScriptBuf, String), Error> {
     let request = bip322::detect_bip322_psbt(psbt).ok_or(Error::NotBip322Psbt)?;
-    let message = String::from_utf8(request.message).map_err(|_| Error::NotBip322Psbt)?;
+    let message = request.message;
     let challenge = request.message_challenge;
     let to_sign = &psbt.unsigned_tx;
 

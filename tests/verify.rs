@@ -1,13 +1,14 @@
 use bdk_message_signer::{
     Error, MessageSigner, SignatureFormat,
     bip322::{self, LockParams},
-    claimed_utxos, verify_message,
+    verify_message,
 };
 use bdk_wallet::{
     KeychainKind,
-    bitcoin::{Address, OutPoint, hashes::Hash},
+    bitcoin::{Address, OutPoint, PrivateKey, hashes::Hash},
     test_utils::*,
 };
+use bip322::verify_detailed;
 use std::str::FromStr;
 
 mod common;
@@ -20,8 +21,9 @@ fn verify_message_accepts_legacy() {
     let wif = get_test_pkh()
         .trim_start_matches("pkh(")
         .trim_end_matches(')');
-    let signature = bip322::sign_legacy_encoded(&address.to_string(), MESSAGE, wif).unwrap();
-    assert!(verify(&address, &signature).is_valid());
+    let key = PrivateKey::from_wif(wif).unwrap();
+    let signature = bip322::sign_legacy(&address, MESSAGE, &key).unwrap();
+    assert!(verify(&address, &signature.to_string()).is_valid());
 }
 
 #[test]
@@ -129,7 +131,19 @@ fn claimed_utxos_lists_the_proof_inputs() {
         let signed = wallet
             .sign_message(&address, MESSAGE, format, &keys)
             .unwrap();
-        assert_eq!(claimed_utxos(&signature(signed)), Some(expected));
+        let signature = signature(signed);
+
+        let report = verify_detailed(&address, MESSAGE, &signature);
+        assert!(report.is_valid());
+        let claimed = report.claimed_utxos.into_iter();
+        assert!(
+            claimed
+                .map(|utxo| (utxo.outpoint, utxo.prevout))
+                .eq(expected)
+        );
+
+        // An invalid proof claims nothing.
+        let report = verify_detailed(&address, "another message", &signature);
+        assert!(report.is_invalid() && report.claimed_utxos.is_empty());
     }
-    assert_eq!(claimed_utxos("smpAA=="), None);
 }

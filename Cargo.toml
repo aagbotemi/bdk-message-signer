@@ -13,8 +13,7 @@ readme = "README.md"
 
 [dependencies]
 bdk_wallet = { version = "3.2.1", features = ["std"], default-features = false }
-# NOTE: Uses bip322's unreleased API. Switch to the crates.io version once it is published.
-bip322 = { git = "https://github.com/rust-bitcoin/bip322", rev = "36b4f51e83dcccedb0f76488303d37be3db4246b" }
+bip322 = "0.0.13"
 base64 = "0.23.1"
 
 [dev-dependencies]

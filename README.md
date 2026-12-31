@@ -20,7 +20,7 @@ Legacy (BIP-137) signing is left out: it has no PSBT, so it would need the raw p
 
 ### Signing
 
-```rust,ignore
+```rust
 use bdk_message_signer::{Error, MessageProof, MessageSigner, SignatureFormat};
 use bdk_wallet::{KeychainKind, Wallet, keys::KeyMap};
 
@@ -36,7 +36,7 @@ fn sign(wallet: &mut Wallet, keys: &KeyMap) -> Result<(), Error> {
 }
 ```
 
-Every signature is checked with bip322 before it is returned. An invalid one is an error. One that bip322 cannot fully check, such as for a timelocked script, is still returned, and `verify_message` reports it as `Inconclusive`.
+Every signature is checked with bip322 before it is returned. An invalid one is an error. One that bip322 cannot fully check, such as for a timelocked script, is still returned, and `verify_message` reports it as `Inconclusive`. If the address always needs a timelock that is not set, signing returns `Error::TimelockNeeded` with the timelocks to pass to `SignatureFormat::Full`.
 
 ### Hardware signers and multisig
 
@@ -44,24 +44,41 @@ When the PSBT cannot be finalized, `sign_message` returns it. Pass an empty `Key
 
 A cosigner's wallet signs it with `sign_message_psbt`. That refuses any PSBT that is not a BIP-322 signing request for one of its addresses, so it cannot be tricked into signing a transaction. Show the user the request first:
 
-```rust,ignore
-let request = bdk_message_signer::detect_bip322_psbt(&psbt).ok_or("not BIP-322")?;
-// Show request.message and the address of request.message_challenge, then:
-let signed = cosigner.sign_message_psbt(psbt, &format, &keys)?;
+```rust
+use bdk_message_signer::{Error, MessageProof, MessageSigner, SignatureFormat, detect_bip322_psbt};
+use bdk_wallet::{Wallet, bitcoin::Psbt, keys::KeyMap};
+
+fn cosign(
+    cosigner: &Wallet,
+    psbt: Psbt,
+    format: &SignatureFormat,
+    keys: &KeyMap,
+) -> Result<MessageProof, Error> {
+    let request = detect_bip322_psbt(&psbt).ok_or(Error::NotBip322Psbt)?;
+    // Show the user the message, and the address of `request.message_challenge`.
+    println!("{}", request.message);
+    cosigner.sign_message_psbt(psbt, format, keys)
+}
 ```
 
 If the PSBT was finalized elsewhere, `encode_signature(&psbt, &format, network)` encodes it.
 
 ### Verifying
 
-Verification does not need a wallet. `verify_message` reads the format from the signature's prefix, so it handles every format:
+Verification does not need a wallet. `verify_message` detects the format of the signature, with or without a prefix:
 
-```rust,ignore
-let verification = bdk_message_signer::verify_message(&address, "Hello Bitcoin", &signature);
-assert!(verification.is_valid());
+```rust
+use bdk_message_signer::verify_message;
+use bdk_wallet::bitcoin::Address;
+
+fn is_signed_by(address: &Address, signature: &str) -> bool {
+    verify_message(address, "Hello Bitcoin", signature).is_valid()
+}
 ```
 
-An unprefixed signature is read as legacy for a P2PKH address and as simple otherwise, then as full if that fails. `bip322` returns `Inconclusive` for scripts outside its templates, such as timelocked descriptors, Taproot `multi_a` and other custom scripts; see its README for which script types can return `Valid`. A proof of funds is checked offline only, so confirm its UTXOs exist and are unspent before trusting the amount it claims. `claimed_utxos` lists them.
+- `is_valid` accepts future timelocks. Use `is_valid_unconstrained` to reject them.
+- `Inconclusive` means bip322 cannot fully check the script, such as a timelocked one or a Taproot `multi_a`. It does not mean invalid.
+- Use `verify_funds` for a proof of funds. `verify_message` does not check that the UTXOs exist.
 
 ## Examples
 

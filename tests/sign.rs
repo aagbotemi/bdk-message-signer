@@ -120,7 +120,7 @@ fn no_signers_returns_bip322_psbt() {
     };
     // A hardware signer can detect it and show it as a message.
     let detected = bip322::detect_bip322_psbt(&psbt).unwrap();
-    assert_eq!(detected.message, MESSAGE.as_bytes());
+    assert_eq!(detected.message, MESSAGE);
 }
 
 #[test]
@@ -142,7 +142,7 @@ fn multisig_cosigner_signs_bip322_psbt() {
 
     // The cosigner shows the request, then signs, finalizes and encodes.
     let request = bip322::detect_bip322_psbt(&psbt).unwrap();
-    assert_eq!(request.message, MESSAGE.as_bytes());
+    assert_eq!(request.message, MESSAGE);
     assert_eq!(request.message_challenge, address.script_pubkey());
 
     let signed = b.sign_message_psbt(psbt, &format, &b_keys).unwrap();
@@ -285,8 +285,9 @@ fn bip322_finalizer_for_standard_scripts() {
     // An external signer adds a partial signature, then bip322 finalizes.
     let key = PrivateKey::from_wif("cVpPVruEDdmutPzisEsYvtST1usBR3ntr8pXSyt6D2YYqXRyPcFW").unwrap();
     bip322::sign_bip322_psbt_input(&mut psbt, &key, 0).unwrap();
-    let signature = bdk_message_signer::finalize_bip322_psbt(psbt).unwrap();
-
+    let signature = bdk_message_signer::finalize_bip322_psbt(psbt)
+        .unwrap()
+        .to_string();
     assert!(signature.starts_with(bdk_message_signer::FULL_SIGNATURE_PREFIX));
     assert!(verify(&address, &signature).is_valid());
 }

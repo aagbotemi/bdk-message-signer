@@ -14,7 +14,7 @@
 //! The rest of [`bip322`] is re-exported as a module.
 
 pub use bip322::{
-    self, Bip322Psbt, FULL_SIGNATURE_PREFIX, LockParams, POF_SIGNATURE_PREFIX,
+    self, Bip322Psbt, FULL_SIGNATURE_PREFIX, LockParams, POF_SIGNATURE_PREFIX, Proof,
     SIMPLE_SIGNATURE_PREFIX, Verification, detect_bip322_psbt, finalize_bip322_psbt, verify_full,
     verify_legacy, verify_pof, verify_simple,
 };

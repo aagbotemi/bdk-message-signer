@@ -23,7 +23,7 @@ const MESSAGE: &str = "Hello Bitcoin";
 /// its screen and wait for the user to confirm.
 fn device_sign(psbt: &mut Psbt) -> Result<(), Box<dyn std::error::Error>> {
     let request = detect_bip322_psbt(psbt).ok_or("not a BIP-322 signing request")?;
-    println!("Device shows: {}", String::from_utf8(request.message)?);
+    println!("Device shows: {}", request.message);
 
     // The key for the wallet's first address, at m/0/0.
     let key = Xpriv::from_str(DEVICE_KEY)?

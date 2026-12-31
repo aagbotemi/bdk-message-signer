@@ -40,7 +40,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Bob checks what he is asked to sign before he signs.
     let request = detect_bip322_psbt(&psbt).ok_or("not a BIP-322 signing request")?;
-    println!("Message: {}", String::from_utf8(request.message)?);
+    println!("Message: {}", request.message);
     println!(
         "Address: {}",
         Address::from_script(&request.message_challenge, Network::Signet)?
